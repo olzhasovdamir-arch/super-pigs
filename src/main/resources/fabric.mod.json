@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "superpigs",
+  "version": "${version}",
+  "name": "Super Pigs",
+  "description": "Friendly named pig companions with enhanced health, regeneration, following, combat, dialogue and recovery.",
+  "authors": ["SuperPigs Project"],
+  "contact": {},
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["ru.superpigs.SuperPigs"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.4.1",
+    "java": ">=25",
+    "fabric-api": ">=0.170.1"
+  }
+}
