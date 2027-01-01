@@ -14,8 +14,6 @@ import net.minecraft.world.level.block.BedBlock;
  * сущность, так что копии появиться неоткуда.
  */
 public final class Recovery {
-    private static final long REST_TICKS = 3L * 24_000L;
-
     private Recovery() {}
 
     public static void faint(Pig pig) {
@@ -36,6 +34,7 @@ public final class Recovery {
         pig.removeTag(PigTraits.WAITING);
         PigTraits.clear(pig, PigTraits.REST_UNTIL);
         PigTraits.clear(pig, PigTraits.BED);
+        PigTraits.clear(pig, PigTraits.WILD_UNTIL);
         pig.setNoAi(false);
         pig.setGlowingTag(false);
         pig.setHealth(pig.getMaxHealth());
@@ -71,8 +70,8 @@ public final class Recovery {
         pig.removeTag(PigTraits.CARRIED);
         pig.teleportTo(bed.getX() + 0.5, bed.getY() + 0.5625, bed.getZ() + 0.5);
         PigTraits.set(pig, PigTraits.BED, bed.asLong());
-        PigTraits.set(pig, PigTraits.REST_UNTIL, level.getGameTime() + REST_TICKS);
-        tell(player, PigTraits.name(pig) + " устроился отдыхать на три игровых дня.", ChatFormatting.GREEN);
+        PigTraits.set(pig, PigTraits.REST_UNTIL, level.getGameTime() + Config.restDays * 24_000L);
+        tell(player, PigTraits.name(pig) + " устроился отдыхать. Игровых дней отдыха: " + Config.restDays + ".", ChatFormatting.GREEN);
     }
 
     private static void tell(ServerPlayer player, String text, ChatFormatting color) {

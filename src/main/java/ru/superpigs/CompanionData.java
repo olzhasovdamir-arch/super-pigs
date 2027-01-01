@@ -18,8 +18,6 @@ import java.util.UUID;
  * поэтому лимит не зависит от загрузки чанков и от смерти игрока.
  */
 public final class CompanionData extends SavedData {
-    public static final int LIMIT = 10;
-
     /** pigUUID -> [ownerUUID, имя] */
     private final Map<String, List<String>> entries;
 
@@ -65,7 +63,7 @@ public final class CompanionData extends SavedData {
     }
 
     public boolean add(UUID pig, UUID owner, String name) {
-        if (entries.containsKey(pig.toString()) || companionsOf(owner).size() >= LIMIT) return false;
+        if (entries.containsKey(pig.toString()) || companionsOf(owner).size() >= Config.companionLimit) return false;
         entries.put(pig.toString(), List.of(owner.toString(), name));
         setDirty();
         return true;

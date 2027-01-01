@@ -33,11 +33,16 @@ public final class Dialogue {
     /** ПКМ по свинье: окно, а для клиента без мода меню в чате. */
     public static void open(ServerPlayer player, Pig pig) {
         SELECTED.put(player.getUUID(), pig.getUUID());
-        String line = PigTraits.has(pig, PigTraits.FAINTED)
-                ? (PigTraits.number(pig, PigTraits.REST_UNTIL) != null
-                        ? "Хр-р... (отдыхает на кровати; если поднять, отдых начнётся заново)"
-                        : "...(без сознания, его нужно отнести на кровать)")
-                : PigTraits.personality(pig).greeting();
+        String line;
+        if (!PigTraits.has(pig, PigTraits.FAINTED)) {
+            line = PigTraits.personality(pig).greeting();
+        } else if (PigTraits.number(pig, PigTraits.WILD_UNTIL) != null) {
+            line = "...(без сознания, скоро придёт в себя)";
+        } else if (PigTraits.number(pig, PigTraits.REST_UNTIL) != null) {
+            line = "Хр-р... (отдыхает на кровати; если поднять, отдых начнётся заново)";
+        } else {
+            line = "...(без сознания, его нужно отнести на кровать)";
+        }
         if (hasWindow(player)) {
             send(player, pig, true, line);
             return;
@@ -64,6 +69,7 @@ public final class Dialogue {
             if (mine && !PigTraits.has(pig, PigTraits.CARRIED)) add(options, "Взять на руки", "carry");
             return options;
         }
+        if (Helmet.on(pig) != null && (mine || owner == null)) add(options, "Снять шлем", "unhelmet");
         if (owner == null) {
             add(options, "Давай дружить!", "friend");
         } else if (mine) {
@@ -86,7 +92,10 @@ public final class Dialogue {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("superpigs");
         action(root, "friend", Dialogue::befriend);
-        action(root, "talk", (player, pig) -> speak(player, pig, PigTraits.personality(pig).randomLine()));
+        action(root, "talk", (player, pig) -> speak(player, pig, Phrases.say(pig)));
+        action(root, "unhelmet", (player, pig) -> {
+            if (Care.unequip(player, pig)) speak(player, pig, "Уши на свободе!");
+        });
         action(root, "about", Dialogue::about);
         action(root, "follow", owned((player, pig) -> {
             pig.removeTag(PigTraits.WAITING);
@@ -111,7 +120,7 @@ public final class Dialogue {
         // Список и «забыть» нужны, если компаньон пропал (например, молния превратила его в пиглина).
         root.then(Commands.literal("list").executes(ctx -> list(ctx.getSource().getPlayerOrException())));
         LiteralArgumentBuilder<CommandSourceStack> forget = Commands.literal("forget");
-        for (int i = 1; i <= CompanionData.LIMIT; i++) {
+        for (int i = 1; i <= 64; i++) {
             int number = i;
             forget.then(Commands.literal(String.valueOf(number))
                     .executes(ctx -> forget(ctx.getSource().getPlayerOrException(), number)));
@@ -155,8 +164,9 @@ public final class Dialogue {
 
     private static void befriend(ServerPlayer player, Pig pig) {
         if (PigTraits.has(pig, PigTraits.FAINTED) || owner(player, pig) != null) return;
+        if (Config.companionLimit == 0) return;
         if (!data(player).add(pig.getUUID(), player.getUUID(), PigTraits.name(pig))) {
-            reply(player, "У тебя уже 10 компаньонов.", ChatFormatting.RED);
+            reply(player, "Больше компаньонов нельзя. Лимит: " + Config.companionLimit + ".", ChatFormatting.RED);
             return;
         }
         pig.removeTag(PigTraits.WAITING);
@@ -166,7 +176,8 @@ public final class Dialogue {
 
     private static void about(ServerPlayer player, Pig pig) {
         reply(player, PigTraits.name(pig) + ". Характер: " + PigTraits.personality(pig).displayName()
-                + ". Здоровье: " + (int) pig.getHealth() + "/" + (int) pig.getMaxHealth(), ChatFormatting.AQUA);
+                + ". Здоровье: " + (int) pig.getHealth() + "/" + (int) pig.getMaxHealth()
+                + ". Шлем: " + (Helmet.on(pig) == null ? "нет" : Helmet.on(pig).title), ChatFormatting.AQUA);
     }
 
     private static void carry(ServerPlayer player, Pig pig) {
@@ -178,7 +189,7 @@ public final class Dialogue {
         PigTraits.clear(pig, PigTraits.REST_UNTIL);
         PigTraits.clear(pig, PigTraits.BED);
         pig.addTag(PigTraits.CARRIED);
-        say(player, "Ты поднял " + PigTraits.name(pig) + ". Нажми ПКМ по кровати.", ChatFormatting.GREEN);
+        say(player, PigTraits.name(pig) + " у тебя на руках. Нажми ПКМ по кровати.", ChatFormatting.GREEN);
     }
 
     public static Pig carriedBy(ServerPlayer player) {
@@ -201,7 +212,7 @@ public final class Dialogue {
 
     private static int list(ServerPlayer player) {
         Map<UUID, String> mine = data(player).companionsOf(player.getUUID());
-        say(player, "Компаньоны: " + mine.size() + "/" + CompanionData.LIMIT, ChatFormatting.GOLD);
+        say(player, "Компаньоны: " + mine.size() + "/" + Config.companionLimit, ChatFormatting.GOLD);
         int number = 1;
         for (String name : mine.values()) say(player, number++ + ". " + name, ChatFormatting.GRAY);
         return mine.size();
@@ -241,13 +252,6 @@ public final class Dialogue {
     private static void reply(ServerPlayer player, String text, ChatFormatting color) {
         if (hasWindow(player)) REPLIES.put(player.getUUID(), text);
         else say(player, text, color);
-    }
-
-    /** Свинья заговорила сама: всегда в чат. */
-    static void chatter(ServerPlayer player, Pig pig) {
-        say(player, PigTraits.name(pig) + ": «" + PigTraits.personality(pig).randomLine() + "»",
-                ChatFormatting.YELLOW);
-        pig.playAmbientSound();
     }
 
     private static void say(ServerPlayer player, String text, ChatFormatting color) {

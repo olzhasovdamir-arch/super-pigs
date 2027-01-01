@@ -12,42 +12,59 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.entity.EntityTypeTest;
 
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 public final class SuperPigs implements ModInitializer {
     public static final String MOD_ID = "superpigs";
-    /** Средний интервал самостоятельной реплики на одного компаньона: около 5 минут. */
-    private static final int CHATTER_CHANCE = 1200;
     private static final Set<UUID> TOUCHED_LAVA = new HashSet<>();
-    /** Не чаще одной самостоятельной реплики в 3 минуты на игрока, сколько бы ни было свиней. */
-    private static final Map<UUID, Integer> NEXT_CHATTER = new HashMap<>();
     private static int ticks;
 
     @Override
     public void onInitialize() {
+        Config.load();
         PayloadTypeRegistry.clientboundPlay().register(OpenDialoguePayload.TYPE, OpenDialoguePayload.CODEC);
 
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
-            if (entity instanceof Pig pig) PigTraits.initialize(pig);
+            if (entity instanceof Pig pig) {
+                PigTraits.initialize(pig);
+                Attachments.refresh(pig);
+            } else if (entity.entityTags().contains(Attachments.PART)) {
+                Attachments.seen(entity);
+            }
         });
 
-        // Обычные действия (кормить, седлать, поводок, ехать верхом) не перехватываем.
+        // Еду, седло и поводок не перехватываем.
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
-            if (!(entity instanceof Pig pig) || hand != InteractionHand.MAIN_HAND || player.isSpectator()
-                    || !player.getMainHandItem().isEmpty()) return InteractionResult.PASS;
+            if (!(entity instanceof Pig pig) || hand != InteractionHand.MAIN_HAND || player.isSpectator()) {
+                return InteractionResult.PASS;
+            }
+            ItemStack held = player.getMainHandItem();
+            if (Helmet.of(held) != null && !pig.isBaby() && !player.isShiftKeyDown()) {
+                if (player instanceof ServerPlayer serverPlayer) Care.equip(serverPlayer, pig, held);
+                return InteractionResult.SUCCESS;
+            }
+            if (Care.isTreat(held)) {
+                if (player instanceof ServerPlayer serverPlayer) Care.treat(serverPlayer, pig, held);
+                return InteractionResult.SUCCESS;
+            }
+            if (!held.isEmpty()) return InteractionResult.PASS;
             boolean saddled = !pig.getItemBySlot(EquipmentSlot.SADDLE).isEmpty();
             if (saddled && !player.isShiftKeyDown()) return InteractionResult.PASS;
             if (player instanceof ServerPlayer serverPlayer) Dialogue.open(serverPlayer, pig);
@@ -63,80 +80,109 @@ public final class SuperPigs implements ModInitializer {
             Pig carried = Dialogue.carriedBy(serverPlayer);
             if (carried == null) return InteractionResult.PASS;
             Recovery.putOnBed(serverLevel, serverPlayer, carried, hit.getBlockPos());
-            return InteractionResult.SUCCESS; // чтобы игрок не лёг спать вместе со свиньёй
+            return InteractionResult.SUCCESS;
         });
 
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-            if (!(entity instanceof Pig pig)) return true;
-            if (PigTraits.has(pig, PigTraits.FAINTED) && !source.is(DamageTypes.GENERIC_KILL)
-                    && !source.is(DamageTypes.FELL_OUT_OF_WORLD)) return false;
-            if (source.is(DamageTypes.LAVA)) {
-                TOUCHED_LAVA.add(pig.getUUID());
-                return false;
+            if (entity instanceof ServerPlayer player) {
+                if (source.getEntity() instanceof Mob attacker) CompanionAI.alarm(player, attacker);
+                return true;
             }
-            return true;
+            if (!(entity instanceof Pig pig)) return true;
+            return allowPigDamage(pig, source);
         });
 
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
             if (!(entity instanceof Pig pig) || !(pig.level() instanceof ServerLevel level)) return true;
-            MinecraftServer server = level.getServer();
-            CompanionData data = CompanionData.get(server);
-            UUID ownerId = data.ownerOf(pig.getUUID());
-            if (ownerId == null) return true;
-            // /kill остаётся у администратора последним средством.
-            if (source.is(DamageTypes.GENERIC_KILL)) {
-                data.remove(pig.getUUID());
-                return true;
+            return allowPigDeath(level, pig, source);
+        });
+
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (source.getEntity() instanceof Pig pig && entity instanceof Mob) {
+                Attachments.say(pig, Phrases.pick(Phrases.VICTORY));
             }
-            Recovery.faint(pig);
-            if (source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
-                ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
-                if (owner != null && owner.level() == level) {
-                    pig.teleportTo(owner.getX(), owner.getY(), owner.getZ());
-                } else {
-                    pig.teleportTo(pig.getX(), level.getMinY() + 1, pig.getZ());
-                }
-            }
-            return false;
         });
 
         ServerTickEvents.END_SERVER_TICK.register(SuperPigs::tick);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             TOUCHED_LAVA.clear();
-            NEXT_CHATTER.clear();
             CompanionAI.reset();
+            Care.reset();
+            Attachments.reset();
             ticks = 0;
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> Dialogue.register(dispatcher));
     }
 
+    private static boolean unstoppable(DamageSource source) {
+        return source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD);
+    }
+
+    private static boolean allowPigDamage(Pig pig, DamageSource source) {
+        if (PigTraits.has(pig, PigTraits.FAINTED) && !unstoppable(source)) {
+            // Дикую лежачую свинью игрок может добить: иначе не добыть свинину.
+            return PigTraits.number(pig, PigTraits.WILD_UNTIL) != null && source.getEntity() instanceof Player;
+        }
+        if (source.is(DamageTypes.FALL) && CompanionAI.isPouncing(pig)) return false;
+        if (source.is(DamageTypes.LAVA)) {
+            TOUCHED_LAVA.add(pig.getUUID());
+            return false;
+        }
+        if (Helmet.on(pig) == Helmet.NETHERITE && source.is(DamageTypeTags.IS_FIRE)) {
+            TOUCHED_LAVA.add(pig.getUUID());
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean allowPigDeath(ServerLevel level, Pig pig, DamageSource source) {
+        MinecraftServer server = level.getServer();
+        CompanionData data = CompanionData.get(server);
+        UUID ownerId = data.ownerOf(pig.getUUID());
+        if (ownerId == null) {
+            if (!Config.wildPigsFaint || unstoppable(source) || source.getEntity() instanceof Player) return true;
+            Recovery.faint(pig);
+            PigTraits.set(pig, PigTraits.WILD_UNTIL, level.getGameTime() + Config.wildWakeSeconds * 20L);
+            return false;
+        }
+        if (source.is(DamageTypes.GENERIC_KILL)) {
+            data.remove(pig.getUUID());
+            return true;
+        }
+        Recovery.faint(pig);
+        if (source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
+            ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
+            if (owner != null && owner.level() == level) {
+                pig.teleportTo(owner.getX(), owner.getY(), owner.getZ());
+            } else {
+                pig.teleportTo(pig.getX(), level.getMinY() + 1, pig.getZ());
+            }
+        }
+        return false;
+    }
+
     private static void tick(MinecraftServer server) {
         ticks++;
+        CompanionData data = CompanionData.get(server);
 
-        // Лава поджигает свинью отдельно от урона, поэтому тушим в конце тика.
         for (UUID id : TOUCHED_LAVA) {
             for (ServerLevel level : server.getAllLevels()) {
                 if (level.getEntity(id) instanceof Pig pig) pig.clearFire();
             }
         }
         TOUCHED_LAVA.clear();
+        CompanionAI.tickPounces(server);
 
         if (ticks % 20 == 0) {
             for (ServerLevel level : server.getAllLevels()) {
                 for (Pig pig : level.getEntities(EntityTypeTest.forClass(Pig.class), Entity::isAlive)) {
-                    // Свинью без сознания, которой больше нет в списке, будим: иначе она застрянет навсегда.
-                    if (PigTraits.has(pig, PigTraits.FAINTED)
-                            && CompanionData.get(server).ownerOf(pig.getUUID()) == null) {
-                        Recovery.wake(pig);
-                    }
-                    if (!PigTraits.has(pig, PigTraits.FAINTED) && pig.getHealth() < pig.getMaxHealth()) {
-                        pig.heal(1.0F);
-                    }
+                    upkeep(level, data, pig);
                 }
             }
         }
 
-        CompanionData data = CompanionData.get(server);
+        if (ticks % CompanionAI.PERIOD == 0) CompanionAI.tickAlarmed(data);
+
         for (UUID id : data.allPigs()) {
             UUID ownerId = data.ownerOf(id);
             for (ServerLevel level : server.getAllLevels()) {
@@ -146,15 +192,26 @@ public final class SuperPigs implements ModInitializer {
                     Recovery.tick(level, pig, owner);
                 } else if (ticks % CompanionAI.PERIOD == 0) {
                     CompanionAI.tick(level, pig, owner);
-                    if (owner != null && owner.level() == level && pig.distanceTo(owner) < 8.0
-                            && ticks >= NEXT_CHATTER.getOrDefault(ownerId, 0)
-                            && pig.getRandom().nextInt(CHATTER_CHANCE) == 0) {
-                        NEXT_CHATTER.put(ownerId, ticks + 3600);
-                        Dialogue.chatter(owner, pig);
-                    }
+                    Care.tick(server, level, pig, owner, ticks);
                 }
                 break;
             }
+        }
+
+        Attachments.tick(server);
+    }
+
+    /** Раз в секунду для каждой свиньи: здоровье, шлем и пробуждение диких. */
+    private static void upkeep(ServerLevel level, CompanionData data, Pig pig) {
+        PigTraits.initialize(pig);
+        Attachments.refresh(pig);
+        if (PigTraits.has(pig, PigTraits.FAINTED)) {
+            if (data.ownerOf(pig.getUUID()) == null) {
+                Long until = PigTraits.number(pig, PigTraits.WILD_UNTIL);
+                if (until == null || level.getGameTime() >= until) Recovery.wake(pig);
+            }
+        } else if (pig.getHealth() < pig.getMaxHealth()) {
+            pig.heal(1.0F);
         }
     }
 }

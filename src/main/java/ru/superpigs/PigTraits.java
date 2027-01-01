@@ -23,13 +23,17 @@ public final class PigTraits {
     public static final String BED = "sp_bed_";
     /** Место, где велено ждать. */
     public static final String POST = "sp_post_";
+    /** Усиление от золотого яблока (game time). */
+    public static final String BUFF_UNTIL = "sp_buff_";
+    /** Когда дикая свинья без сознания придёт в себя. */
+    public static final String WILD_UNTIL = "sp_wild_";
     public static final int FACE_VARIANTS = 8;
 
     private PigTraits() {}
 
     public static void initialize(Pig pig) {
         AttributeInstance health = pig.getAttribute(Attributes.MAX_HEALTH);
-        if (health != null && health.getBaseValue() != 40.0) health.setBaseValue(40.0);
+        if (health != null && health.getBaseValue() != maxHealth(pig)) health.setBaseValue(maxHealth(pig));
         if (pig.entityTags().contains(INITIALIZED)) return;
 
         pig.addTag(INITIALIZED);
@@ -37,6 +41,11 @@ public final class PigTraits {
         if (!pig.hasCustomName()) pig.setCustomName(Component.literal(PigNames.randomName()));
         pig.addTag(PERSONALITY + PigPersonality.random().name());
         pig.addTag(FACE + pig.getRandom().nextInt(FACE_VARIANTS));
+    }
+
+    /** 40 HP и ещё по 8 за каждый уровень шлема. */
+    public static double maxHealth(Pig pig) {
+        return 40.0 + Helmet.tier(pig) * 8.0;
     }
 
     public static boolean has(Pig pig, String tag) {

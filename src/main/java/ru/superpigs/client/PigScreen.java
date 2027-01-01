@@ -1,8 +1,8 @@
 package ru.superpigs.client;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.Entity;
@@ -11,22 +11,11 @@ import ru.superpigs.OpenDialoguePayload;
 
 import java.util.List;
 
-/** Деревянное окно разговора по центру экрана. Всё рисуется прямоугольниками, без текстур. */
+/** Окно разговора в стиле инвентаря: серая панель и обычные кнопки Minecraft. */
 public final class PigScreen extends Screen {
-    private static final int W = 300;
-    private static final int H = 194;
-    private static final int BUTTON_W = 137;
-    private static final int BUTTON_H = 20;
-
-    private static final int DARK = 0xFF3B2614;
-    private static final int WOOD = 0xFF9C6B3C;
-    private static final int SEAM = 0xFF7A5029;
-    private static final int LIGHT = 0xFFB4844F;
-    private static final int PINK = 0xFFF29BB2;
-    private static final int PINK_HOVER = 0xFFFFC7D6;
-    private static final int PINK_DARK = 0xFF7A2E45;
-    private static final int PAPER = 0xFFF6E3C5;
-    private static final int INK = 0xFF3B1420;
+    private static final int W = 276;
+    private static final int BUTTON_W = 128;
+    private static final int TEXT = 0xFF404040;
 
     private OpenDialoguePayload data;
 
@@ -41,6 +30,37 @@ public final class PigScreen extends Screen {
 
     public void update(OpenDialoguePayload payload) {
         this.data = payload;
+        rebuildWidgets();
+    }
+
+    private int height0() {
+        return 122 + ((data.options().size() + 1) / 2) * 22 + 4;
+    }
+
+    private int left() {
+        return (width - W) / 2;
+    }
+
+    private int top() {
+        return (height - height0()) / 2;
+    }
+
+    @Override
+    protected void init() {
+        for (int i = 0; i < data.options().size(); i++) {
+            OpenDialoguePayload.Option option = data.options().get(i);
+            int x = left() + 7 + (i % 2) * (BUTTON_W + 6);
+            int y = top() + 120 + (i / 2) * 22;
+            addRenderableWidget(Button.builder(Component.literal(option.label()), button -> press(option.command()))
+                    .bounds(x, y, BUTTON_W, 20).build());
+        }
+    }
+
+    private void press(String command) {
+        if (minecraft.player == null) return;
+        // Сервер сам проверит права и расстояние.
+        minecraft.player.connection.sendCommand("superpigs " + command);
+        if (command.equals("carry")) onClose();
     }
 
     /** Без этого одиночная игра встала бы на паузу и сервер не отвечал бы на кнопки. */
@@ -61,81 +81,39 @@ public final class PigScreen extends Screen {
         return minecraft.level == null ? null : minecraft.level.getEntity(data.entityId());
     }
 
-    private int left() {
-        return (width - W) / 2;
-    }
-
-    private int top() {
-        return (height - H) / 2;
-    }
-
-    private int buttonX(int index) {
-        return left() + 10 + (index % 2) * (BUTTON_W + 6);
-    }
-
-    private int buttonY(int index) {
-        return top() + 122 + (index / 2) * (BUTTON_H + 3);
-    }
-
-    private boolean over(int index, double x, double y) {
-        return x >= buttonX(index) && x < buttonX(index) + BUTTON_W
-                && y >= buttonY(index) && y < buttonY(index) + BUTTON_H;
-    }
-
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
         int x = left();
         int y = top();
+        int h = height0();
 
-        // Доски, швы и розовый кант.
-        box(graphics, x, y, W, H, DARK, WOOD);
-        for (int row = y + 24; row < y + H - 4; row += 24) {
-            graphics.fill(x + 4, row, x + W - 4, row + 1, SEAM);
-            graphics.fill(x + 4, row + 1, x + W - 4, row + 2, LIGHT);
-        }
-        box(graphics, x + 6, y + 5, W - 12, 16, PINK_DARK, PINK);
+        // Панель как в ванильном инвентаре: чёрный контур, светлый верх, тёмный низ.
+        graphics.fill(x - 1, y - 1, x + W + 1, y + h + 1, 0xFF000000);
+        graphics.fill(x, y, x + W, y + h, 0xFF555555);
+        graphics.fill(x, y, x + W - 2, y + h - 2, 0xFFFFFFFF);
+        graphics.fill(x + 2, y + 2, x + W - 2, y + h - 2, 0xFFC6C6C6);
 
-        graphics.text(font, data.name(), x + 12, y + 9, INK, false);
-        graphics.text(font, data.personality(), x + W - 12 - font.width(data.personality()), y + 9, PINK_DARK, false);
+        graphics.text(font, data.name(), x + 8, y + 7, TEXT, false);
+        graphics.text(font, data.personality(), x + W - 8 - font.width(data.personality()), y + 7, TEXT, false);
 
-        // Портрет.
-        box(graphics, x + 10, y + 26, 82, 90, DARK, 0xFF5A3A22);
+        inset(graphics, x + 7, y + 20, 80, 94, 0xFF000000);
         if (pig() instanceof LivingEntity living) {
-            Portrait.draw(graphics, x + 12, y + 28, x + 90, y + 114, living);
+            Portrait.draw(graphics, x + 8, y + 21, x + 86, y + 113, living);
         }
 
-        // Реплика.
-        box(graphics, x + 98, y + 26, W - 108, 90, DARK, PAPER);
-        List<FormattedCharSequence> lines = font.split(Component.literal(data.line()), W - 122);
-        for (int i = 0; i < Math.min(lines.size(), 8); i++) {
-            graphics.text(font, lines.get(i), x + 105, y + 32 + i * 10, INK, false);
-        }
-
-        for (int i = 0; i < data.options().size(); i++) {
-            String label = data.options().get(i).label();
-            boolean hover = over(i, graphics.mouseX(), graphics.mouseY());
-            box(graphics, buttonX(i), buttonY(i), BUTTON_W, BUTTON_H, PINK_DARK, hover ? PINK_HOVER : PINK);
-            graphics.text(font, label, buttonX(i) + (BUTTON_W - font.width(label)) / 2, buttonY(i) + 6, INK, false);
+        inset(graphics, x + 93, y + 20, W - 100, 94, 0xFF8B8B8B);
+        List<FormattedCharSequence> lines = font.split(Component.literal(data.line()), W - 112);
+        for (int i = 0; i < Math.min(lines.size(), 9); i++) {
+            graphics.text(font, lines.get(i), x + 99, y + 25 + i * 10, 0xFFFFFFFF, true);
         }
 
         super.extractRenderState(graphics);
     }
 
-    private static void box(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int border, int inside) {
-        graphics.fill(x, y, x + w, y + h, border);
-        graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, inside);
-    }
-
-    @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        for (int i = 0; i < data.options().size(); i++) {
-            if (!over(i, event.x(), event.y()) || minecraft.player == null) continue;
-            String command = data.options().get(i).command();
-            // Сервер сам проверит права и расстояние.
-            minecraft.player.connection.sendCommand("superpigs " + command);
-            if (command.equals("carry")) onClose();
-            return true;
-        }
-        return super.mouseClicked(event, doubleClick);
+    /** Вдавленная ячейка, как слот инвентаря. */
+    private static void inset(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int inside) {
+        graphics.fill(x, y, x + w, y + h, 0xFF373737);
+        graphics.fill(x + 1, y + 1, x + w, y + h, 0xFFFFFFFF);
+        graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, inside);
     }
 }
