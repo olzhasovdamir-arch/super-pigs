@@ -9,7 +9,8 @@
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
-    "main": ["ru.superpigs.SuperPigs"]
+    "main": ["ru.superpigs.SuperPigs"],
+    "client": ["ru.superpigs.client.SuperPigsClient"]
   },
   "depends": {
     "fabricloader": ">=0.20.1",

@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,6 +38,8 @@ public final class SuperPigs implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        PayloadTypeRegistry.clientboundPlay().register(OpenDialoguePayload.TYPE, OpenDialoguePayload.CODEC);
+
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (entity instanceof Pig pig) PigTraits.initialize(pig);
         });
@@ -147,7 +150,7 @@ public final class SuperPigs implements ModInitializer {
                             && ticks >= NEXT_CHATTER.getOrDefault(ownerId, 0)
                             && pig.getRandom().nextInt(CHATTER_CHANCE) == 0) {
                         NEXT_CHATTER.put(ownerId, ticks + 3600);
-                        Dialogue.speak(owner, pig, PigTraits.personality(pig).randomLine());
+                        Dialogue.chatter(owner, pig);
                     }
                 }
                 break;
