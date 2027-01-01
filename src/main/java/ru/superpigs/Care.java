@@ -45,8 +45,9 @@ public final class Care {
         ItemStack old = pig.getItemBySlot(EquipmentSlot.HEAD).copy();
         pig.setItemSlot(EquipmentSlot.HEAD, held.copyWithCount(1));
         pig.setGuaranteedDrop(EquipmentSlot.HEAD);
-        if (!player.getAbilities().instabuild) held.shrink(1);
-        if (!old.isEmpty()) player.getInventory().placeItemBackInInventory(old);
+        // Старый шлем меняется местами с новым, как при надевании брони на себя.
+        if (!old.isEmpty()) player.setItemSlot(EquipmentSlot.MAINHAND, old);
+        else if (!player.getAbilities().instabuild) held.shrink(1);
         PigTraits.initialize(pig);
         Attachments.refresh(pig);
         Attachments.say(pig, Phrases.pick(Phrases.HELMET));
@@ -58,8 +59,12 @@ public final class Care {
     public static boolean unequip(ServerPlayer player, Pig pig) {
         ItemStack old = pig.getItemBySlot(EquipmentSlot.HEAD).copy();
         if (old.isEmpty() || foreign(player, pig)) return false;
+        if (!player.getMainHandItem().isEmpty()) {
+            tell(player, "Освободи руку, чтобы забрать шлем.", ChatFormatting.RED);
+            return false;
+        }
         pig.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
-        player.getInventory().placeItemBackInInventory(old);
+        player.setItemSlot(EquipmentSlot.MAINHAND, old);
         PigTraits.initialize(pig);
         if (pig.getHealth() > pig.getMaxHealth()) pig.setHealth(pig.getMaxHealth());
         Attachments.refresh(pig);
