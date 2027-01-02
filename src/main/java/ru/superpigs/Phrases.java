@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.level.Level;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -76,6 +77,16 @@ public final class Phrases {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         Level level = pig.level();
         BlockPos pos = pig.blockPosition();
+        if (random.nextInt(5) == 0) {
+            List<String> memories = new ArrayList<>();
+            if (PigTraits.has(pig, "sp_mem_nether")) memories.add("Помнишь наш первый Незер? Я до сих пор пахну дымом.");
+            if (PigTraits.has(pig, "sp_mem_end")) memories.add("После Энда мне любая ночь кажется уютной.");
+            if (PigTraits.has(pig, "sp_mem_dragon")) memories.add("А дракон-то был большой. Но мы не убежали.");
+            if (PigTraits.has(pig, "sp_mem_wither")) memories.add("Три головы, а ума не хватило. Помнишь иссушителя?");
+            if (Friendship.level(pig) >= 3) memories.add("Я уже не помню, как жил без тебя.");
+            if (Friendship.level(pig) >= 5) memories.add("Ты и я. Не разлей вода. Даже лавой.");
+            if (!memories.isEmpty()) return pick(memories);
+        }
         if (random.nextInt(3) == 0) {
             if (level.dimension() == Level.NETHER) return pick(NETHER);
             if (level.dimension() == Level.END) return pick(END);

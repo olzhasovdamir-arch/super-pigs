@@ -43,9 +43,9 @@ public final class PigTraits {
         pig.addTag(FACE + pig.getRandom().nextInt(FACE_VARIANTS));
     }
 
-    /** 40 HP и ещё по 8 за каждый уровень шлема. */
+    /** 40 HP, по 8 за уровень шлема и по 4 за уровень дружбы. */
     public static double maxHealth(Pig pig) {
-        return 40.0 + Helmet.tier(pig) * 8.0;
+        return 40.0 + Helmet.tier(pig) * 8.0 + (Friendship.level(pig) - 1) * 4.0;
     }
 
     public static boolean has(Pig pig, String tag) {

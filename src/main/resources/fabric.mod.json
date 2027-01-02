@@ -12,6 +12,7 @@
     "main": ["ru.superpigs.SuperPigs"],
     "client": ["ru.superpigs.client.SuperPigsClient"]
   },
+  "mixins": ["superpigs.mixins.json"],
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "26.4.1",

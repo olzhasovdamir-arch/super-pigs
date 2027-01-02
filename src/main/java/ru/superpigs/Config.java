@@ -23,6 +23,7 @@ public final class Config {
     public static int wildWakeSeconds = 60;
     public static int defendRadius = 24;
     public static int restDays = 3;
+    public static double friendshipSpeed = 1.0;
 
     private Config() {}
 
@@ -43,6 +44,7 @@ public final class Config {
             wildWakeSeconds = number(values, "wildWakeSeconds", wildWakeSeconds, 5, 3600);
             defendRadius = number(values, "defendRadius", defendRadius, 0, 48);
             restDays = number(values, "restDays", restDays, 0, 100);
+            friendshipSpeed = decimal(values, "friendshipSpeed", friendshipSpeed);
             // Записываем полный список, чтобы было что редактировать.
             values.setProperty("companionLimit", String.valueOf(companionLimit));
             values.setProperty("damageMultiplier", String.valueOf(damageMultiplier));
@@ -52,6 +54,7 @@ public final class Config {
             values.setProperty("wildWakeSeconds", String.valueOf(wildWakeSeconds));
             values.setProperty("defendRadius", String.valueOf(defendRadius));
             values.setProperty("restDays", String.valueOf(restDays));
+            values.setProperty("friendshipSpeed", String.valueOf(friendshipSpeed));
             try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
                 values.store(writer, "Super Pigs. 0 in chatterMinutes or giftMinutes turns the feature off");
             }

@@ -73,6 +73,11 @@ public final class Care {
     public static void treat(ServerPlayer player, Pig pig, ItemStack held) {
         if (!isTreat(held) || PigTraits.has(pig, PigTraits.FAINTED)) return;
         boolean enchanted = held.getItem().getDescriptionId().endsWith("enchanted_golden_apple");
+        Long active = PigTraits.number(pig, PigTraits.BUFF_UNTIL);
+        boolean fresh = active == null || pig.level().getGameTime() >= active;
+        if (fresh && player.getUUID().equals(CompanionData.get(player.level().getServer()).ownerOf(pig.getUUID()))) {
+            Friendship.add(pig, player, 25);
+        }
         PigTraits.set(pig, PigTraits.BUFF_UNTIL, pig.level().getGameTime() + (enchanted ? 12_000L : 3_600L));
         pig.setHealth(pig.getMaxHealth());
         if (!player.getAbilities().instabuild) held.shrink(1);
@@ -88,6 +93,14 @@ public final class Care {
         if (owner.level() != level) {
             followToDimension(server, pig, owner, follows);
             return;
+        }
+        Battle.ride(level, pig, owner);
+        if (ticks % 20 == 0) Battle.bosses(server, level, pig, owner);
+        // Очко дружбы за каждую минуту рядом.
+        if (ticks % 1200 == 0 && pig.distanceTo(owner) <= 16.0) Friendship.add(pig, owner, 1);
+        if (ticks % 100 == 0 && pig.distanceTo(owner) <= 16.0) {
+            if (level.dimension() == Level.NETHER) Friendship.remember(pig, owner, "nether", 50);
+            if (level.dimension() == Level.END) Friendship.remember(pig, owner, "end", 50);
         }
         if (pig.distanceTo(owner) > 12.0) return;
 

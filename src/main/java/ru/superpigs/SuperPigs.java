@@ -21,6 +21,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -97,8 +100,21 @@ public final class SuperPigs implements ModInitializer {
         });
 
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
-            if (source.getEntity() instanceof Pig pig && entity instanceof Mob) {
+            if (!(entity instanceof Mob) || !(entity.level() instanceof ServerLevel level)) return;
+            CompanionData data = CompanionData.get(level.getServer());
+            if (source.getEntity() instanceof Pig pig) {
                 Attachments.say(pig, Phrases.pick(Phrases.VICTORY));
+                UUID owner = data.ownerOf(pig.getUUID());
+                if (owner != null && entity instanceof Enemy) {
+                    Friendship.add(pig, level.getServer().getPlayerList().getPlayer(owner), 3);
+                }
+            } else if (source.getEntity() instanceof ServerPlayer player && entity instanceof Enemy) {
+                // Бой плечом к плечу: враг убит хозяином, а свинья рядом.
+                for (UUID id : data.companionsOf(player.getUUID()).keySet()) {
+                    if (level.getEntity(id) instanceof Pig pig && pig.distanceTo(entity) <= 16.0) {
+                        Friendship.add(pig, player, 1);
+                    }
+                }
             }
         });
 
@@ -107,6 +123,7 @@ public final class SuperPigs implements ModInitializer {
             TOUCHED_LAVA.clear();
             CompanionAI.reset();
             Care.reset();
+            Battle.reset();
             Attachments.reset();
             ticks = 0;
         });
@@ -146,6 +163,7 @@ public final class SuperPigs implements ModInitializer {
         }
         if (source.is(DamageTypes.GENERIC_KILL)) {
             data.remove(pig.getUUID());
+            Backpacks.spill(level, pig.getUUID(), pig.getX(), pig.getY(), pig.getZ());
             return true;
         }
         Recovery.faint(pig);
@@ -190,6 +208,10 @@ public final class SuperPigs implements ModInitializer {
                 if (PigTraits.has(pig, PigTraits.FAINTED)) {
                     Recovery.tick(level, pig, owner);
                 } else if (ticks % CompanionAI.PERIOD == 0) {
+                    // Чужой всадник не должен управлять компаньоном.
+                    if (pig.getFirstPassenger() instanceof Player rider && !rider.getUUID().equals(ownerId)) {
+                        pig.ejectPassengers();
+                    }
                     CompanionAI.tick(level, pig, owner);
                     Care.tick(server, level, pig, owner, ticks);
                 }
@@ -203,6 +225,14 @@ public final class SuperPigs implements ModInitializer {
     /** Раз в секунду для каждой свиньи: здоровье и пробуждение диких. */
     private static void upkeep(ServerLevel level, CompanionData data, Pig pig) {
         PigTraits.initialize(pig);
+        boolean companion = data.ownerOf(pig.getUUID()) != null;
+        Backpacks.mark(pig, companion);
+        AttributeInstance speed = pig.getAttribute(Attributes.MOVEMENT_SPEED);
+        // Метка sp_bond_ есть только у тех, кто хоть раз был компаньоном.
+        if (speed != null && PigTraits.value(pig, "sp_bond_") != null) {
+            double wanted = companion ? 0.25 + 0.01 * (Friendship.level(pig) - 1) : 0.25;
+            if (speed.getBaseValue() != wanted) speed.setBaseValue(wanted);
+        }
         if (PigTraits.has(pig, PigTraits.FAINTED)) {
             if (data.ownerOf(pig.getUUID()) == null) {
                 Long until = PigTraits.number(pig, PigTraits.WILD_UNTIL);

@@ -56,8 +56,10 @@ public final class Dialogue {
     }
 
     private static void send(ServerPlayer player, Pig pig, boolean open, String line) {
+        String title = PigTraits.personality(pig).displayName();
+        if (player.getUUID().equals(owner(player, pig))) title += " · ур. " + Friendship.level(pig);
         ServerPlayNetworking.send(player, new OpenDialoguePayload(open, pig.getId(), PigTraits.name(pig),
-                PigTraits.personality(pig).displayName(), line, options(player, pig)));
+                title, line, options(player, pig)));
     }
 
     /** Какие кнопки доступны, решает только сервер. */
@@ -65,6 +67,7 @@ public final class Dialogue {
         UUID owner = owner(player, pig);
         boolean mine = player.getUUID().equals(owner);
         List<OpenDialoguePayload.Option> options = new ArrayList<>();
+        if (mine) add(options, "Рюкзак", "backpack");
         if (PigTraits.has(pig, PigTraits.FAINTED)) {
             if (mine && !PigTraits.has(pig, PigTraits.CARRIED)) add(options, "Взять на руки", "carry");
             return options;
@@ -116,6 +119,9 @@ public final class Dialogue {
         }));
         action(root, "carry", Dialogue::carry);
         action(root, "release", Dialogue::release);
+        action(root, "backpack", (player, pig) -> {
+            if (player.getUUID().equals(owner(player, pig))) Backpacks.open(player, pig);
+        });
 
         // Список и «забыть» нужны, если компаньон пропал (например, молния превратила его в пиглина).
         root.then(Commands.literal("list").executes(ctx -> list(ctx.getSource().getPlayerOrException())));
@@ -171,13 +177,17 @@ public final class Dialogue {
         }
         pig.removeTag(PigTraits.WAITING);
         pig.removeTag(PigTraits.COMBAT);
+        Friendship.bond(pig, player);
+        Backpacks.mark(pig, true);
         speak(player, pig, PigTraits.personality(pig).acceptLine());
     }
 
     private static void about(ServerPlayer player, Pig pig) {
         reply(player, PigTraits.name(pig) + ". Характер: " + PigTraits.personality(pig).displayName()
                 + ". Здоровье: " + (int) pig.getHealth() + "/" + (int) pig.getMaxHealth()
-                + ". Шлем: " + (Helmet.on(pig) == null ? "нет" : Helmet.on(pig).title), ChatFormatting.AQUA);
+                + ". Шлем: " + (Helmet.on(pig) == null ? "нет" : Helmet.on(pig).title)
+                + (player.getUUID().equals(owner(player, pig)) ? ". " + Friendship.describe(pig) : ""),
+                ChatFormatting.AQUA);
     }
 
     private static void carry(ServerPlayer player, Pig pig) {
@@ -204,6 +214,8 @@ public final class Dialogue {
     private static void release(ServerPlayer player, Pig pig) {
         owned((p, released) -> {
             data(p).remove(released.getUUID());
+            Backpacks.spill(p.level(), released.getUUID(), released.getX(), released.getY(), released.getZ());
+            Backpacks.mark(released, false);
             released.removeTag(PigTraits.WAITING);
             released.removeTag(PigTraits.COMBAT);
             speak(p, released, "Пока. Я запомню нашу дружбу.");
@@ -230,6 +242,7 @@ public final class Dialogue {
             return 0;
         }
         data(player).remove(id);
+        Backpacks.spill(player.level(), id, player.getX(), player.getY(), player.getZ());
         say(player, "Слот освобождён. Этот поросёнок больше не твой компаньон.", ChatFormatting.GREEN);
         return 1;
     }

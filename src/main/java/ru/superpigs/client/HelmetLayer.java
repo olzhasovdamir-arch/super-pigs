@@ -20,6 +20,7 @@ import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.phys.AABB;
+import ru.superpigs.Backpacks;
 import ru.superpigs.Helmet;
 
 /**
@@ -28,6 +29,7 @@ import ru.superpigs.Helmet;
  */
 final class HelmetLayer extends RenderLayer<LivingEntityRenderState, EntityModel<LivingEntityRenderState>> {
     private final HelmetModel model = new HelmetModel(createRoot());
+    private final HelmetModel bags = new HelmetModel(createBags());
 
     HelmetLayer(RenderLayerParent<LivingEntityRenderState, EntityModel<LivingEntityRenderState>> parent) {
         super(parent);
@@ -49,11 +51,30 @@ final class HelmetLayer extends RenderLayer<LivingEntityRenderState, EntityModel
         return LayerDefinition.create(mesh, 64, 32).bakeRoot();
     }
 
+    /** Две сумки по бокам туловища и клапаны на них. */
+    private static ModelPart createBags() {
+        MeshDefinition mesh = new MeshDefinition();
+        mesh.getRoot().addOrReplaceChild("bags", CubeListBuilder.create()
+                .texOffs(0, 0).addBox(-8.0F, 11.0F, -2.0F, 3.0F, 6.0F, 8.0F)
+                .texOffs(0, 0).addBox(5.0F, 11.0F, -2.0F, 3.0F, 6.0F, 8.0F)
+                .texOffs(0, 14).addBox(-8.5F, 10.5F, -2.5F, 3.5F, 2.0F, 9.0F)
+                .texOffs(0, 14).addBox(5.0F, 10.5F, -2.5F, 3.5F, 2.0F, 9.0F),
+                PartPose.ZERO);
+        return LayerDefinition.create(mesh, 32, 32).bakeRoot();
+    }
+
     @Override
     public void submit(PoseStack poseStack, SubmitNodeCollector collector, int light,
                        LivingEntityRenderState state, float yRot, float xRot) {
         Pig pig = pigFor(state);
         if (pig == null || pig.isBaby()) return;
+        if (Backpacks.marked(pig)) {
+            poseStack.pushPose();
+            getParentModel().root().translateAndRotate(poseStack);
+            renderColoredCutoutModel(bags, Identifier.fromNamespaceAndPath("minecraft", "textures/block/brown_wool.png"),
+                    poseStack, collector, light, state, -1, 1);
+            poseStack.popPose();
+        }
         ItemStack stack = pig.getItemBySlot(EquipmentSlot.HEAD);
         Helmet helmet = Helmet.of(stack);
         if (helmet == null) return;

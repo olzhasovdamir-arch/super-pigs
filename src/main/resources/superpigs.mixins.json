@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "ru.superpigs.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["PigMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

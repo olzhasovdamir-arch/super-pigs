@@ -115,6 +115,8 @@ public final class CompanionAI {
         return target != null && target.isAlive()
                 && !(target instanceof Player) && !(target instanceof Pig)
                 && !target.isAlliedTo(owner)
+                // Под драконом пустота: его достаёт только визг-удар.
+                && !target.getType().getDescriptionId().equals("entity.minecraft.ender_dragon")
                 && target.distanceToSqr(owner) < 24.0 * 24.0;
     }
 
@@ -187,10 +189,10 @@ public final class CompanionAI {
         }
     }
 
-    private static float damage(Pig pig, float base) {
+    static float damage(Pig pig, float base) {
         Long buff = PigTraits.number(pig, PigTraits.BUFF_UNTIL);
         double boost = buff != null && pig.level().getGameTime() < buff ? 1.5 : 1.0;
-        return (float) ((base + Helmet.tier(pig)) * Config.damageMultiplier * boost);
+        return (float) ((base + Helmet.tier(pig) + Friendship.level(pig) - 1) * Config.damageMultiplier * boost);
     }
 
     public static boolean isPouncing(Pig pig) {

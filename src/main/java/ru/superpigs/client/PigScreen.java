@@ -60,7 +60,7 @@ public final class PigScreen extends Screen {
         if (minecraft.player == null) return;
         // Сервер сам проверит права и расстояние.
         minecraft.player.connection.sendCommand("superpigs " + command);
-        if (command.equals("carry")) onClose();
+        if (command.equals("carry") || command.equals("backpack")) onClose();
     }
 
     /** Без этого одиночная игра встала бы на паузу и сервер не отвечал бы на кнопки. */
