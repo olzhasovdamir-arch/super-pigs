@@ -6,25 +6,25 @@ import net.minecraft.world.item.ItemStack;
 
 /** Уровни шлемов. Защиту даёт сама ваниль, остальное добавляет мод. */
 public enum Helmet {
-    LEATHER("leather_helmet", "кожаный", 1, "minecraft:brown_wool"),
-    GOLDEN("golden_helmet", "золотой", 2, "minecraft:gold_block"),
-    COPPER("copper_helmet", "медный", 2, "minecraft:copper_block"),
-    CHAINMAIL("chainmail_helmet", "кольчужный", 2, "minecraft:smooth_stone"),
-    IRON("iron_helmet", "железный", 3, "minecraft:iron_block"),
-    TURTLE("turtle_helmet", "черепаший", 3, "minecraft:green_terracotta"),
-    DIAMOND("diamond_helmet", "алмазный", 4, "minecraft:diamond_block"),
-    NETHERITE("netherite_helmet", "незеритовый", 5, "minecraft:netherite_block");
+    LEATHER("leather_helmet", "кожаный", 1, "leather"),
+    GOLDEN("golden_helmet", "золотой", 2, "gold"),
+    COPPER("copper_helmet", "медный", 2, "copper"),
+    CHAINMAIL("chainmail_helmet", "кольчужный", 2, "chainmail"),
+    IRON("iron_helmet", "железный", 3, "iron"),
+    TURTLE("turtle_helmet", "черепаший", 3, "turtle_scute"),
+    DIAMOND("diamond_helmet", "алмазный", 4, "diamond"),
+    NETHERITE("netherite_helmet", "незеритовый", 5, "netherite");
 
     private final String item;
     public final String title;
     public final int tier;
-    public final String block;
+    public final String texture;
 
-    Helmet(String item, String title, int tier, String block) {
+    Helmet(String item, String title, int tier, String texture) {
         this.item = "item.minecraft." + item;
         this.title = title;
         this.tier = tier;
-        this.block = block;
+        this.texture = texture;
     }
 
     public static Helmet of(ItemStack stack) {

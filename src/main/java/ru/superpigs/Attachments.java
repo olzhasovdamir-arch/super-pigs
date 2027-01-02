@@ -18,31 +18,26 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Шлемы и облачка с репликами: это ванильные display-сущности, которые сервер двигает за свиньёй.
- * Клиентский рендер не нужен, и друзья по сети видят то же самое.
+ * Облачка с репликами: ванильные text_display, которые сервер двигает за свиньёй.
+ * Старые «блочные» шлемы из 0.4 удаляются здесь же, как неиспользуемые части.
  */
 public final class Attachments {
     public static final String PART = "sp_part";
     private static final Logger LOG = LoggerFactory.getLogger(SuperPigs.MOD_ID);
     private static final int BUBBLE_TICKS = 100;
 
-    private record Worn(Pig pig, Helmet helmet, List<Entity> parts) {}
     private record Bubble(Pig pig, Entity display, long until) {}
 
-    private static final Map<UUID, Worn> HELMETS = new HashMap<>();
     private static final Map<UUID, Bubble> BUBBLES = new HashMap<>();
     private static final Map<Pig, String> PENDING_TEXT = new LinkedHashMap<>();
-    private static final Set<Pig> PENDING_HELMETS = new HashSet<>();
     private static final List<Entity> SEEN = new ArrayList<>();
     private static long ticks;
 
     private Attachments() {}
 
     public static void reset() {
-        HELMETS.clear();
         BUBBLES.clear();
         PENDING_TEXT.clear();
-        PENDING_HELMETS.clear();
         SEEN.clear();
     }
 
@@ -56,24 +51,11 @@ public final class Attachments {
         PENDING_TEXT.put(pig, text);
     }
 
-    public static void refresh(Pig pig) {
-        PENDING_HELMETS.add(pig);
-    }
-
     public static void tick(MinecraftServer server) {
         ticks++;
-        for (Pig pig : PENDING_HELMETS) ensureHelmet(server, pig);
-        PENDING_HELMETS.clear();
-
         for (Map.Entry<Pig, String> entry : PENDING_TEXT.entrySet()) spawnBubble(server, entry.getKey(), entry.getValue());
         PENDING_TEXT.clear();
 
-        HELMETS.values().removeIf(worn -> {
-            boolean gone = worn.pig().isRemoved() || worn.parts().stream().anyMatch(Entity::isRemoved);
-            if (gone) worn.parts().forEach(Entity::discard);
-            else worn.parts().forEach(part -> follow(part, worn.pig()));
-            return gone;
-        });
         BUBBLES.values().removeIf(bubble -> {
             boolean gone = bubble.pig().isRemoved() || bubble.display().isRemoved() || ticks >= bubble.until();
             if (gone) bubble.display().discard();
@@ -83,7 +65,6 @@ public final class Attachments {
 
         if (!SEEN.isEmpty()) {
             Set<Entity> used = new HashSet<>();
-            HELMETS.values().forEach(worn -> used.addAll(worn.parts()));
             BUBBLES.values().forEach(bubble -> used.add(bubble.display()));
             for (Entity part : SEEN) {
                 if (!used.contains(part)) part.discard();
@@ -95,27 +76,6 @@ public final class Attachments {
     private static void follow(Entity part, Pig pig) {
         part.setYRot(pig.yBodyRot);
         part.teleportTo(pig.getX(), pig.getY(), pig.getZ());
-    }
-
-    private static void ensureHelmet(MinecraftServer server, Pig pig) {
-        Helmet helmet = pig.isRemoved() ? null : Helmet.on(pig);
-        Worn worn = HELMETS.get(pig.getUUID());
-        if (worn != null && worn.helmet() == helmet && worn.pig() == pig) return;
-        if (worn != null) {
-            worn.parts().forEach(Entity::discard);
-            HELMETS.remove(pig.getUUID());
-        }
-        if (helmet == null || !(pig.level() instanceof ServerLevel level)) return;
-
-        // Купол и поля шлема. Голова свиньи смещена вперёд по локальной оси Z.
-        List<Entity> parts = new ArrayList<>();
-        Entity dome = spawn(server, level, pig, "block_display", "block_state:\"" + helmet.block + "\","
-                + transform(-0.23, 0.98, 0.41, 0.46, 0.17, 0.44));
-        Entity brim = spawn(server, level, pig, "block_display", "block_state:\"" + helmet.block + "\","
-                + transform(-0.29, 0.94, 0.36, 0.58, 0.07, 0.56));
-        if (dome != null) parts.add(dome);
-        if (brim != null) parts.add(brim);
-        if (!parts.isEmpty()) HELMETS.put(pig.getUUID(), new Worn(pig, helmet, parts));
     }
 
     private static void spawnBubble(MinecraftServer server, Pig pig, String text) {

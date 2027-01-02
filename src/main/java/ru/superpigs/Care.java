@@ -49,7 +49,6 @@ public final class Care {
         if (!old.isEmpty()) player.setItemSlot(EquipmentSlot.MAINHAND, old);
         else if (!player.getAbilities().instabuild) held.shrink(1);
         PigTraits.initialize(pig);
-        Attachments.refresh(pig);
         Attachments.say(pig, Phrases.pick(Phrases.HELMET));
         pig.playAmbientSound();
         tell(player, PigTraits.name(pig) + ": " + helmet.title + " шлем надет.", ChatFormatting.GREEN);
@@ -67,7 +66,6 @@ public final class Care {
         player.setItemSlot(EquipmentSlot.MAINHAND, old);
         PigTraits.initialize(pig);
         if (pig.getHealth() > pig.getMaxHealth()) pig.setHealth(pig.getMaxHealth());
-        Attachments.refresh(pig);
         return true;
     }
 

@@ -44,7 +44,6 @@ public final class SuperPigs implements ModInitializer {
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (entity instanceof Pig pig) {
                 PigTraits.initialize(pig);
-                Attachments.refresh(pig);
             } else if (entity.entityTags().contains(Attachments.PART)) {
                 Attachments.seen(entity);
             }
@@ -201,10 +200,9 @@ public final class SuperPigs implements ModInitializer {
         Attachments.tick(server);
     }
 
-    /** Раз в секунду для каждой свиньи: здоровье, шлем и пробуждение диких. */
+    /** Раз в секунду для каждой свиньи: здоровье и пробуждение диких. */
     private static void upkeep(ServerLevel level, CompanionData data, Pig pig) {
         PigTraits.initialize(pig);
-        Attachments.refresh(pig);
         if (PigTraits.has(pig, PigTraits.FAINTED)) {
             if (data.ownerOf(pig.getUUID()) == null) {
                 Long until = PigTraits.number(pig, PigTraits.WILD_UNTIL);
